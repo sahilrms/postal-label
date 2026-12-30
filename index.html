@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Parcel Label Printer</title>
+<link rel="icon" href="label.ico">
+<style>
+:root{--ink:#1c2430;--mute:#5b6573;--line:#cfd5dd;--bg:#eef1f4;--red:#b3261e;--blue:#1d4e89}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;font:16px/1.45 "Segoe UI",system-ui,"Nirmala UI",sans-serif;color:var(--ink);background:var(--bg)}
+body::before{content:"";display:block;height:8px;background:repeating-linear-gradient(115deg,var(--red) 0 22px,#fff 22px 34px,var(--blue) 34px 56px,#fff 56px 68px)}
+main{max-width:1280px;margin:0 auto;padding:20px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,460px);gap:28px;align-items:start}
+h1{font-size:24px;margin:0 0 16px}
+h2{font-size:17px;margin:0}
+section.card{background:#fff;border:1px solid var(--line);border-radius:6px;padding:16px;margin-bottom:14px}
+.head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px}
+.cols{display:grid;grid-template-columns:200px minmax(0,1fr);gap:16px}
+label.f{display:block;font-weight:600;font-size:14px;margin-bottom:4px}
+textarea{width:100%;font:inherit;color:inherit;border:1px solid #98a2af;border-radius:4px;padding:8px 10px;resize:vertical;background:#fff}
+textarea+label.chk{margin-top:8px}
+.chk{display:flex;gap:8px;align-items:center;font-size:14px;margin-bottom:8px}
+.hint{font-size:13px;color:var(--mute);margin:6px 0 0}
+button,.btn{font:inherit;font-size:15px;border:1px solid #98a2af;background:#fff;color:var(--ink);border-radius:4px;padding:8px 14px;cursor:pointer}
+button:hover:not(:disabled){background:#f1f4f7}
+button:disabled{opacity:.5;cursor:default}
+button.main{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:600}
+button.main:hover:not(:disabled){background:#163d6c}
+button.small{font-size:13px;padding:5px 9px}
+:focus-visible,.drop:focus-within{outline:3px solid #e0a100;outline-offset:2px}
+.drop{position:relative;display:flex;align-items:center;justify-content:center;text-align:center;height:190px;border:2px dashed #98a2af;border-radius:4px;font-size:14px;color:var(--mute);cursor:pointer;padding:8px;background:#f8f9fb}
+.drop.over{border-color:var(--blue);background:#e6eef8}
+.drop.full{border-style:solid;border-width:1px;background:#fff}
+.drop input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+.drop canvas{max-width:100%;max-height:100%}
+.tools{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+aside{position:sticky;top:16px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+fieldset{border:0;padding:0;margin:0;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+legend{float:left;font-weight:600;font-size:14px;margin-right:6px}
+.seg{position:relative}
+.seg input{position:absolute;opacity:0}
+.seg span{display:block;border:1px solid #98a2af;border-radius:4px;padding:5px 12px;background:#fff;cursor:pointer;font-size:14px}
+.seg input:checked+span{background:var(--ink);color:#fff;border-color:var(--ink)}
+.seg input:focus-visible+span{outline:3px solid #e0a100;outline-offset:2px}
+#pages{max-height:calc(100vh - 230px);min-height:260px;overflow:auto}
+#pages canvas{display:block;width:100%;background:#fff;border:1px solid var(--line);margin-bottom:12px}
+.empty{border:1px dashed #98a2af;padding:60px 24px;text-align:center;color:var(--mute);border-radius:4px}
+.warn{background:#fff4d6;border:1px solid #d9a400;border-radius:4px;padding:8px 12px;font-size:14px;margin-bottom:10px;white-space:pre-line}
+dialog{border:0;border-radius:6px;padding:18px;max-width:min(94vw,820px);color:var(--ink)}
+dialog::backdrop{background:#1c2430aa}
+#cropWrap{position:relative;display:inline-block;touch-action:none;cursor:crosshair;border:1px solid var(--line);line-height:0;user-select:none}
+#cropWrap canvas{max-width:100%;max-height:64vh}
+#cropBox{position:absolute;border:2px solid var(--red);background:#b3261e1a;pointer-events:none}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}aside{position:static}#pages{max-height:none}}
+@media(max-width:520px){.cols{grid-template-columns:minmax(0,1fr)}main{padding:14px}}
+#sheet{display:none}
+@media print{body:has(#sheet img) main,body:has(#sheet img)::before{display:none}body{background:#fff}#sheet{display:block}#sheet img{display:block;break-after:page}#sheet img:last-child{break-after:auto}}
+</style>
+<style id="pageCss"></style>
+</head>
+<body>
+<main>
+  <div>
+    <h1>Parcel label printer</h1>
+    <p class="hint" style="margin:-8px 0 14px">Upload India Post label PDFs and the addresses fill in by themselves. You can select several files at once.</p>
+    <section class="card">
+      <label class="f" for="from">From (your address, used on every parcel)</label>
+      <textarea id="from" rows="4" placeholder="Name&#10;Address&#10;City, PIN&#10;Phone"></textarea>
+    </section>
+    <div id="cards"></div>
+    <div class="tools">
+      <button id="add">+ Add parcel</button>
+      <button id="clear">Clear all parcels</button>
+    </div>
+    <p class="hint">Everything stays on this computer. Your parcels are still here if you close and reopen the page in this browser.</p>
+  </div>
+  <aside>
+    <fieldset id="per"><legend>Parcels per page</legend></fieldset>
+    <div class="actions">
+      <button class="main" id="print" disabled>Print</button>
+      <button id="save" disabled>Download PDF</button>
+    </div>
+    <div id="warn" class="warn" role="status" hidden></div>
+    <div id="pages"><div class="empty">Loading preview…</div></div>
+    <p class="hint">In the print window choose A4 paper and leave the scale at 100%.</p>
+  </aside>
+</main>
+<div id="sheet"></div>
+<dialog id="crop" aria-labelledby="cropT">
+  <div class="head"><h2 id="cropT">Drag over the part to print</h2></div>
+  <div id="cropWrap"><div id="cropBox"></div></div>
+  <div class="tools">
+    <button class="main" id="cropOk">Use this area</button>
+    <button id="cropAuto">Trim blank edges</button>
+    <button id="cropAll">Whole page</button>
+    <button id="cropNo">Cancel</button>
+  </div>
+</dialog>
+
+<script src="lib/pdf-lib.min.js"></script>
+<script src="lib/pdf.min.js"></script>
+<script src="lib/pdf.worker.min.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const MM = 72 / 25.4, A4 = [210 * MM, 297 * MM];
+const PAD = 6 * MM, GAP = 4 * MM;          // cell padding keeps clear of printer margins
+const FONT = '"Segoe UI","Nirmala UI",system-ui,sans-serif';
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+
+let state = { from: "", per: 0, parcels: [] };
+const src = new Map();                      // parcel id -> loaded label (not saved)
+const newParcel = () => ({ id: crypto.randomUUID ? crypto.randomUUID() : String(Math.random()), to: "", from: null, rot: 0, label: null, crop: null });
+
+/* ---------- saving between visits ---------- */
+const db = new Promise((ok, no) => {
+  const r = indexedDB.open("parcel-labels", 1);
+  r.onupgradeneeded = () => r.result.createObjectStore("s");
+  r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+});
+db.catch(() => {});
+async function dbGet() {
+  const d = await db;
+  return new Promise((ok, no) => { const r = d.transaction("s").objectStore("s").get("state"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+}
+let saveT;
+function saveSoon() {
+  clearTimeout(saveT);
+  saveT = setTimeout(async () => { try { (await db).transaction("s", "readwrite").objectStore("s").put(state, "state"); } catch (e) { console.warn("Not saved", e); } }, 250);
+}
+
+/* ---------- loading labels ---------- */
+const openPdf = async blob => pdfjsLib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), isEvalSupported: false }).promise;
+
+function inkBox(c) {                        // area that is not blank, as fractions
+  const { width: w, height: h } = c, d = c.getContext("2d").getImageData(0, 0, w, h).data;
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i += 4)
+    if (d[i] < 240 || d[i + 1] < 240 || d[i + 2] < 240) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return [0, 0, 1, 1];
+  const m = 4;
+  return [Math.max(0, x0 - m) / w, Math.max(0, y0 - m) / h, Math.min(w, x1 + 1 + m) / w, Math.min(h, y1 + 1 + m) / h];
+}
+function blankCanvas(w, h) {
+  const c = el("canvas", { width: Math.max(1, Math.round(w)), height: Math.max(1, Math.round(h)) });
+  const g = c.getContext("2d", { willReadFrequently: true }); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+  return c;
+}
+async function renderPdfPage(page, px) {
+  const base = page.getViewport({ scale: 1, rotation: 0 });
+  const vp = page.getViewport({ scale: px / Math.max(base.width, base.height), rotation: 0 });
+  const c = blankCanvas(vp.width, vp.height);
+  await page.render({ canvasContext: c.getContext("2d"), viewport: vp, intent: "print" }).promise;
+  return { c, vp, base };
+}
+async function loadSrc(p) {
+  const L = p.label; let s;
+  if (L.kind === "pdf") {
+    const doc = await openPdf(L.blob), page = await doc.getPage(L.page + 1);
+    const { c, vp, base } = await renderPdfPage(page, 1200);
+    s = { canvas: c, vp, w: base.width, h: base.height, rot: page.rotate, lib: null };
+    try { s.lib = (await PDFLib.PDFDocument.load(await L.blob.arrayBuffer())).getPage(L.page); }
+    catch (e) { s.canvas = (await renderPdfPage(page, 3300)).c; }   // locked PDF: use a sharp picture instead
+    doc.destroy();
+  } else {
+    const url = URL.createObjectURL(L.blob);
+    try {
+      const im = el("img", { src: url }); await im.decode();
+      const k = Math.min(1, 3000 / Math.max(im.naturalWidth, im.naturalHeight));
+      const c = blankCanvas(im.naturalWidth * k, im.naturalHeight * k);
+      c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+      s = { canvas: c, w: 0, h: 0, rot: 0, lib: null };
+    } finally { URL.revokeObjectURL(url); }
+  }
+  if (!p.crop) p.crop = inkBox(s.canvas);
+  src.set(p.id, s);
+}
+/* India Post labels carry RECEIVER: and SENDER: as text. Rejoin lines that were only wrapped to fit the box. */
+async function readAddresses(page) {
+  const rows = [];
+  for (const { str, width, transform: [, , , , x, y] } of (await page.getTextContent()).items) {
+    if (!str.trim()) continue;
+    const last = rows[rows.length - 1];
+    if (last && Math.abs(last.y - y) < 1) { last.t += " " + str.trim(); last.w = x + width - last.x; }
+    else rows.push({ t: str.trim(), x, y, w: width });
+  }
+  const a = rows.findIndex(r => /^RECEIVER\s*:/i.test(r.t)), b = rows.findIndex(r => /^SENDER\s*:/i.test(r.t));
+  if (a < 0 || b < a) return null;
+  let end = rows.findIndex((r, i) => i > b && Math.abs(r.x - rows[b].x) > 5); if (end < 0) end = rows.length;
+  const full = Math.max(...rows.slice(a, end).map(r => r.w));
+  const join = part => part.reduce((out, r, i) => {
+    const prev = part[i - 1], t = r.t.replace(/^(RECEIVER|SENDER)\s*:\s*/i, ""), word = r.w * r.t.split(" ")[0].length / r.t.length;
+    if (prev && (/^-\s*\d{6}$/.test(t) || prev.w + word + 1 > full)) return out + " " + t;
+    return out + (out ? "\n" : "") + t;
+  }, "").replace(/ +/g, " ");
+  return { to: join(rows.slice(a, b)), from: join(rows.slice(b, end)) };
+}
+async function addFiles(files, target) {
+  const errs = [], labels = [];
+  for (const f of files) {
+    try {
+      if (f.type === "application/pdf" || /\.pdf$/i.test(f.name)) {
+        const doc = await openPdf(f);
+        for (let i = 0; i < doc.numPages; i++) {
+          let found = null; try { found = await readAddresses(await doc.getPage(i + 1)); } catch (e) { console.warn(e); }
+          labels.push({ kind: "pdf", blob: f, page: i, name: f.name, found });
+        }
+        doc.destroy();
+      } else labels.push({ kind: "img", blob: f, page: 0, name: f.name });
+    } catch (e) {
+      errs.push(e.name === "PasswordException" ? `${f.name} is password protected. Remove the password and upload it again.` : `${f.name} could not be opened. Use a PDF, JPG or PNG.`);
+    }
+  }
+  let first = true;
+  for (const label of labels) {
+    let p = first ? target : state.parcels.find(q => !q.label);
+    const fresh = !p; if (fresh) p = newParcel();
+    const t = { ...p, label, crop: null, rot: 0 };
+    try { await loadSrc(t); } catch (e) { console.error(e); errs.push(`${label.name} could not be opened. Use a PDF, JPG or PNG.`); continue; }
+    Object.assign(p, { label, crop: t.crop, rot: 0 }); first = false;
+    const found = label.found;              // fill in addresses, but never replace something typed by hand
+    if (!p.to.trim() || p.to === p.autoTo) p.to = p.autoTo = found?.to || "";
+    if (found?.from && !state.from.trim()) $("from").value = state.from = found.from;
+    if (fresh) state.parcels.push(p);
+  }
+  fileErr = errs.join("\n"); drawCards(); changed();
+}
+let fileErr = "";
+
+/* ---------- parcel forms ---------- */
+const turn = p => (((src.get(p.id)?.rot || 0) + p.rot) % 360 + 360) % 360;
+function cropPx(p) { const s = src.get(p.id), c = s.canvas, [a, b, d, e] = p.crop; return [a * c.width, b * c.height, (d - a) * c.width, (e - b) * c.height]; }
+function thumb(p) {
+  const s = src.get(p.id), [x, y, w, h] = cropPx(p), r = turn(p), k = 360 / Math.max(w, h), side = r % 180 !== 0;
+  const c = blankCanvas((side ? h : w) * k, (side ? w : h) * k), g = c.getContext("2d");
+  g.translate(c.width / 2, c.height / 2); g.rotate(r * Math.PI / 180);
+  g.drawImage(s.canvas, x, y, w, h, -w * k / 2, -h * k / 2, w * k, h * k);
+  return c;
+}
+function drawCards() {
+  $("cards").replaceChildren(...state.parcels.map((p, i) => {
+    const has = p.label && src.has(p.id), n = i + 1;
+    const input = el("input", { type: "file", accept: ".pdf,image/*", multiple: true, ariaLabel: `Upload label for parcel ${n}` });
+    input.onchange = () => input.files.length && addFiles([...input.files], p);
+    const drop = el("div", { className: "drop" + (has ? " full" : "") }, has ? thumb(p) : "Click or drop the postal label here (PDF or photo)", input);
+    drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
+    drop.ondragleave = () => drop.classList.remove("over");
+    drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); if (e.dataTransfer.files.length) addFiles([...e.dataTransfer.files], p); };
+    const btn = (text, fn) => el("button", { className: "small", type: "button", textContent: text, onclick: fn });
+    const left = el("div", {}, drop);
+    if (has) left.append(el("div", { className: "tools" },
+      btn("Crop", () => openCrop(p)),
+      btn("Rotate", () => { p.rot = (p.rot + 90) % 360; drop.querySelector("canvas").replaceWith(thumb(p)); changed(); }),
+      btn("Remove", () => { p.label = p.crop = null; p.rot = 0; src.delete(p.id); drawCards(); changed(); })));
+
+    const to = el("textarea", { id: "to" + p.id, rows: 6, value: p.to, placeholder: "Name\nAddress\nCity, PIN\nPhone", oninput: e => { p.to = e.target.value; changed(); } });
+    const from = el("textarea", { rows: 4, value: p.from ?? "", hidden: p.from === null, ariaLabel: `From address for parcel ${n}`, oninput: e => { p.from = e.target.value; changed(); } });
+    const own = el("input", { type: "checkbox", checked: p.from !== null });
+    own.onchange = () => { p.from = own.checked ? state.from : null; from.value = p.from ?? ""; from.hidden = !own.checked; changed(); };
+    const tick = el("label", { className: "chk" }, own, "Different From address for this parcel");
+    const right = el("div", {}, el("label", { className: "f", htmlFor: to.id, textContent: "To" }), to, tick, from);
+    const del = btn("Delete parcel", () => {
+      if ((p.to.trim() || p.label) && !confirm(`Delete parcel ${n}?`)) return;
+      state.parcels.splice(i, 1); src.delete(p.id); if (!state.parcels.length) state.parcels.push(newParcel()); drawCards(); changed();
+    });
+    return el("section", { className: "card" }, el("div", { className: "head" }, el("h2", { textContent: `Parcel ${n}` }), del), el("div", { className: "cols" }, left, right));
+  }));
+}
+
+/* ---------- crop window ---------- */
+let cropP, cropR;
+function showBox() { const [a, b, c, d] = cropR; Object.assign($("cropBox").style, { left: a * 100 + "%", top: b * 100 + "%", width: (c - a) * 100 + "%", height: (d - b) * 100 + "%" }); }
+function openCrop(p) {
+  cropP = p; cropR = [...p.crop]; const s = src.get(p.id).canvas, k = Math.min(1, 1200 / Math.max(s.width, s.height));
+  const c = blankCanvas(s.width * k, s.height * k); c.getContext("2d").drawImage(s, 0, 0, c.width, c.height);
+  $("cropWrap").querySelector("canvas")?.remove(); $("cropWrap").prepend(c); showBox(); $("crop").showModal();
+}
+$("cropWrap").onpointerdown = e => {
+  e.preventDefault(); const w = $("cropWrap"), r = w.getBoundingClientRect(), lim = v => Math.min(1, Math.max(0, v));
+  const at = e => [lim((e.clientX - r.left) / r.width), lim((e.clientY - r.top) / r.height)], [x, y] = at(e), old = cropR;
+  w.setPointerCapture(e.pointerId);
+  w.onpointermove = e => { const [u, v] = at(e); cropR = [Math.min(x, u), Math.min(y, v), Math.max(x, u), Math.max(y, v)]; showBox(); };
+  w.onpointerup = w.onpointercancel = () => { w.onpointermove = null; if (cropR[2] - cropR[0] < .02 || cropR[3] - cropR[1] < .02) { cropR = old; showBox(); } };
+};
+const cropDone = r => { cropP.crop = r; $("crop").close(); drawCards(); changed(); };
+$("cropOk").onclick = () => cropDone(cropR);
+$("cropAuto").onclick = () => { cropR = inkBox(src.get(cropP.id).canvas); showBox(); };
+$("cropAll").onclick = () => { cropR = [0, 0, 1, 1]; showBox(); };
+$("cropNo").onclick = () => $("crop").close();
+
+/* ---------- page layout (all sizes in points) ---------- */
+function labelSize(p) {                     // displayed size at 100%, and the largest scale allowed
+  const s = src.get(p.id); let w, h;
+  if (s.w) { w = (p.crop[2] - p.crop[0]) * s.w; h = (p.crop[3] - p.crop[1]) * s.h; }
+  else [, , w, h] = cropPx(p);
+  const big = 160 * MM / Math.max(w, h), max = s.w ? Math.max(1, big) : big;   // small labels may grow to 16 cm
+  return turn(p) % 180 ? { w: h, h: w, max } : { w, h, max };
+}
+function place(p, W, H) {                   // fit label + address into a W x H area, whichever way keeps the label bigger
+  const text = p.to.trim() || (p.from ?? state.from).trim();
+  if (!p.label) return { addr: { x: 0, y: 0, w: W, h: H }, area: 0 };
+  const L = labelSize(p), fit = (w, h) => Math.min(L.max, w / L.w, h / L.h);
+  if (!text) { const k = fit(W, H); return { k, lab: { x: 0, y: 0, w: L.w * k, h: L.h * k }, area: L.w * L.h * k * k }; }
+  const side = fit(W - Math.max(55 * MM, W * .3) - GAP, H), stack = fit(W, H - Math.max(36 * MM, H * .22) - GAP);
+  const k = Math.max(side, stack), w = L.w * k, h = L.h * k;
+  return { k, lab: { x: 0, y: 0, w, h }, area: w * h,
+    addr: side >= stack ? { x: w + GAP, y: 0, w: W - w - GAP, h: H } : { x: 0, y: h + GAP, w: W, h: H - h - GAP } };
+}
+const GRID = { 1: [1, 1], 2: [1, 2], 3: [1, 3], 4: [2, 2] };
+function plan(list, n) {
+  const opts = [false, true].map(land => {
+    const [pw, ph] = land ? [A4[1], A4[0]] : A4, [c, r] = land ? [...GRID[n]].reverse() : GRID[n], cw = pw / c, ch = ph / r;
+    const items = list.map((p, i) => ({ p, page: Math.floor(i / n), x: (i % n % c) * cw, y: Math.floor(i % n / c) * ch, ...place(p, cw - 2 * PAD, ch - 2 * PAD) }));
+    return { pw, ph, c, r, cw, ch, items, score: items.reduce((t, i) => t + i.area, 0) };
+  });
+  return opts[1].score > opts[0].score * 1.02 ? opts[1] : opts[0];
+}
+
+/* ---------- address block, drawn as a picture so every language prints ---------- */
+function wrap(g, text, w) {
+  const out = [];
+  text.trim().split(/\r?\n/).forEach((line, li) => {
+    if (!line.trim()) return;
+    g.font = `${li ? 400 : 700} ${g.size}px ${FONT}`; let cur = "";
+    for (let word of line.trim().split(/\s+/)) {
+      if (cur && g.measureText(cur + " " + word).width <= w) { cur += " " + word; continue; }
+      if (cur) out.push([cur, !li]);
+      while (g.measureText(word).width > w && word.length > 1) {
+        let n = word.length - 1; while (n > 1 && g.measureText(word.slice(0, n)).width > w) n--;
+        out.push([word.slice(0, n), !li]); word = word.slice(n);
+      }
+      cur = word;
+    }
+    if (cur) out.push([cur, !li]);
+  });
+  return out;
+}
+function addressPicture(to, from, w, h) {
+  const K = 400 / 72, m = 7, parts = [["TO", to, 1], ["FROM", from, .78]].filter(a => a[1].trim());
+  const cols = parts.length > 1 && w > h * 1.25 && w > 80 * MM, g = el("canvas").getContext("2d");
+  let L, size, ok = false;
+  for (size = 18; size >= 5; size -= .5) {
+    let y = 0;
+    L = parts.map(([head, text, k], i) => {
+      const bw = cols ? w * (i ? .42 : .58) : w, s = size * k; g.size = s;
+      const lines = wrap(g, text, bw - 2 * m), bh = 2 * m + s * 1.15 + lines.length * s * 1.3;
+      const b = { head, lines, s, x: cols && i ? w * .58 : 0, y: cols ? 0 : y, w: bw, h: bh }; y += bh; return b;
+    });
+    const total = cols ? Math.max(...L.map(b => b.h)) : y;
+    if (total <= h) { ok = true; h = total; break; }
+  }
+  if (cols) L.forEach(b => b.h = h);
+  const c = blankCanvas(w * K, h * K), q = c.getContext("2d"); q.scale(K, K); q.fillStyle = q.strokeStyle = "#000"; q.lineWidth = .8; q.textBaseline = "alphabetic";
+  for (const b of L) {
+    q.strokeRect(b.x + .4, b.y + .4, b.w - .8, b.h - .8);
+    q.font = `700 ${b.s * .8}px ${FONT}`; q.fillText(b.head + ":", b.x + m, b.y + m + b.s * .8);
+    b.lines.forEach(([t, bold], i) => { q.font = `${bold ? 700 : 400} ${b.s}px ${FONT}`; q.fillText(t, b.x + m, b.y + m + b.s * 1.15 + (i + .95) * b.s * 1.3); });
+  }
+  return { c, h, ok };
+}
+const jpeg = c =>   // JPEG because pdf-lib takes seconds to embed a large PNG
+  new Promise((ok, no) => c.toBlob(b => b ? b.arrayBuffer().then(ok) : no(new Error("Picture too large")), "image/jpeg", .95));
+
+/* ---------- making the PDF ---------- */
+async function makePdf() {
+  const list = state.parcels.filter(p => p.label && src.has(p.id) || p.to.trim()), warns = [];
+  if (!list.length) return { warns };
+  const { PDFDocument, degrees, rgb } = PDFLib, out = await PDFDocument.create(); out.setTitle("Parcel labels");
+  const P = plan(list, state.per || Math.min(4, list.length)), pages = [];
+  for (const it of P.items) {
+    const { p } = it, no = state.parcels.indexOf(p) + 1;
+    if (!pages[it.page]) {
+      const pg = pages[it.page] = out.addPage([P.pw, P.ph]), cut = { thickness: .5, color: rgb(.55, .55, .55), dashArray: [4, 4] };
+      for (let i = 1; i < P.c; i++) pg.drawLine({ start: { x: i * P.cw, y: 0 }, end: { x: i * P.cw, y: P.ph }, ...cut });
+      for (let i = 1; i < P.r; i++) pg.drawLine({ start: { x: 0, y: i * P.ch }, end: { x: P.pw, y: i * P.ch }, ...cut });
+    }
+    const pg = pages[it.page], X = it.x + PAD, Y = it.y + PAD;       // Y measured from the top
+    if (it.lab) {
+      const s = src.get(p.id), r = turn(p), { w: dw, h: dh } = it.lab, x = X, y = P.ph - Y - dh;
+      const w = r % 180 ? dh : dw, h = r % 180 ? dw : dh;            // size before turning
+      const o = { width: w, height: h, rotate: degrees(-r), x: x + (r === 180 ? w : r === 270 ? h : 0), y: y + (r === 90 ? w : r === 180 ? h : 0) };
+      if (s.lib) {
+        const [a, b, c, d] = p.crop, W = s.vp.width, H = s.vp.height, [x0, y0] = s.vp.convertToPdfPoint(a * W, d * H), [x1, y1] = s.vp.convertToPdfPoint(c * W, b * H);
+        pg.drawPage(await out.embedPage(s.lib, { left: x0, bottom: y0, right: x1, top: y1 }), o);
+      } else {
+        const [a, b, cw, ch] = cropPx(p), c = blankCanvas(cw, ch); c.getContext("2d").drawImage(s.canvas, a, b, cw, ch, 0, 0, c.width, c.height);
+        pg.drawImage(await out.embedJpg(await jpeg(c)), o);
+      }
+      if (s.w && it.k < .6) warns.push(`Parcel ${no}: the label prints at ${Math.round(it.k * 100)}% of its size, so the barcode may not scan. Use fewer parcels per page, or crop the label.`);
+    }
+    if (it.addr) {
+      const a = it.addr, pic = addressPicture(p.to, p.from ?? state.from, a.w, a.h);
+      pg.drawImage(await out.embedJpg(await jpeg(pic.c)), { x: X + a.x, y: P.ph - Y - a.y - pic.h, width: a.w, height: pic.h });
+      if (!pic.ok) warns.push(`Parcel ${no}: the address is too long to fit. Shorten it or use fewer parcels per page.`);
+    }
+    if (!p.to.trim()) warns.push(`Parcel ${no}: no To address.`);
+  }
+  return { warns, blob: new Blob([await out.save()], { type: "application/pdf" }) };
+}
+
+/* ---------- preview, print, download ---------- */
+let timer, job = Promise.resolve(), result = {}, version = 0, builtVersion = -1, url;
+function changed() { version++; clearSheet(); saveSoon(); clearTimeout(timer); timer = setTimeout(build, 300); }
+function build() { clearTimeout(timer); return job = job.then(buildNow); }
+async function buildNow() {
+  if (builtVersion === version) return;
+  const v = version;
+  try {
+    const r = await makePdf(), views = [];
+    if (r.blob) {
+      const doc = await openPdf(r.blob);
+      for (let i = 1; i <= doc.numPages; i++) { const { c } = await renderPdfPage(await doc.getPage(i), 1300); c.setAttribute("role", "img"); c.setAttribute("aria-label", `Preview of page ${i}`); views.push(c); }
+      doc.destroy();
+    }
+    result = r; builtVersion = v;
+    $("pages").replaceChildren(...(views.length ? views : [el("div", { className: "empty", textContent: "Upload a label or type a To address and the A4 page appears here." })]));
+  } catch (e) { console.error(e); result = { warns: ["The PDF could not be made. Remove the last label you added and try again."] }; $("pages").replaceChildren(); }
+  $("print").disabled = $("save").disabled = !result.blob;
+  const w = [fileErr, ...result.warns].filter(Boolean).join("\n"); $("warn").textContent = w; $("warn").hidden = !w;
+  if (url) URL.revokeObjectURL(url); url = result.blob && URL.createObjectURL(result.blob);
+}
+$("save").onclick = async () => { await build(); if (url) el("a", { href: url, download: `parcel-labels-${new Date().toLocaleDateString("en-CA")}.pdf` }).click(); };
+$("print").onclick = async () => {          // pages go to the print window as 300 dpi pictures; this also works when opened from a file
+  await build(); if (!result.blob) return;
+  let land = false;
+  $("print").disabled = true; $("print").textContent = "Preparing…";
+  try {
+    const v = version, doc = await openPdf(result.blob), imgs = [];
+    for (let i = 1; i <= doc.numPages; i++) {
+      const { c, base } = await renderPdfPage(await doc.getPage(i), 3508); land = base.width > base.height;
+      const im = el("img", { src: URL.createObjectURL(await new Promise(ok => c.toBlob(ok))), alt: "" }); await im.decode(); imgs.push(im);
+    }
+    doc.destroy();
+    if (v !== version) return;             // edited meanwhile: do not print old labels
+    clearSheet(); $("sheet").append(...imgs);
+    $("pageCss").textContent = `@page{size:A4 ${land ? "landscape" : "portrait"};margin:0}#sheet img{width:${land ? 297 : 210}mm;height:${land ? 209.8 : 296.8}mm}`;
+  } catch (e) { console.error(e); $("warn").textContent = "Printing did not start. Use Download PDF and print that file."; $("warn").hidden = false; return; }
+  finally { $("print").disabled = !result.blob; $("print").textContent = "Print"; }
+  window.print();
+};
+function clearSheet() { for (const i of $("sheet").children) URL.revokeObjectURL(i.src); $("sheet").replaceChildren(); $("pageCss").textContent = ""; }
+
+/* ---------- start ---------- */
+$("from").oninput = e => { state.from = e.target.value; changed(); };
+$("add").onclick = () => { state.parcels.push(newParcel()); drawCards(); changed(); $("cards").lastChild.querySelector("textarea").focus(); };
+$("clear").onclick = () => { if (!confirm("Clear all parcels? Your From address is kept.")) return; state.parcels = [newParcel()]; src.clear(); fileErr = ""; drawCards(); changed(); };
+for (const n of [0, 1, 2, 3, 4]) {
+  const i = el("input", { type: "radio", name: "per", value: n, onchange: () => { state.per = n; changed(); } });
+  $("per").append(el("label", { className: "seg" }, i, el("span", { textContent: n || "Auto" })));
+}
+(async () => {
+  try { state = (await dbGet()) || state; } catch (e) { console.warn("Saved parcels unavailable", e); }
+  for (const p of state.parcels) if (p.label) try { await loadSrc(p); } catch (e) { p.label = p.crop = null; }
+  if (!state.parcels.length) state.parcels.push(newParcel());
+  $("from").value = state.from; document.querySelector(`[name=per][value="${state.per}"]`).checked = true;
+  drawCards(); changed();
+})();
+</script>
+</body>
+</html>
